@@ -47,6 +47,13 @@ class TestStockRadarWarning:
     nan = float('nan')
     assert run(StockRadarWarning(), car_state(accel_request=nan, a_ego=-2.0), lead())
 
+  def test_route_bf_low_speed(self):
+    # HS route bf: ~6.5 km/h in a queue, the lead almost stopped 4.7 m ahead, the radar dropped it and the ACC let go
+    # of its braking to accelerate again
+    assert run(StockRadarWarning(), car_state(v=6.5 / 3.6, accel_request=-0.26), lead(d=4.7, v=0.9 / 3.6))
+    # but not once nearly stopped
+    assert not run(StockRadarWarning(), car_state(v=0.5, accel_request=0.3), lead(d=3.0, v=0.0))
+
   def test_not_far_away_or_not_closing(self):
     assert not needs_braking(10.8, 80.0, 2.8)  # 10 s away
     assert not needs_braking(10.8, 20.0, 10.5)  # following at the same speed
