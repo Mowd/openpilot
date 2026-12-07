@@ -18,6 +18,10 @@ On these cars the stock radar ACC controls the speed. Now and then its radar doe
   missed check counted that leftover braking and waited 0.8 s more, until the ACC had nearly let go; the driver
   braked 1.3 s after the warning. Without a radar lead the ACC goes back to the set speed, so the missed check
   ignores its braking: the same warning 0.8 s earlier, and no extra ones in 37 routes (~205 min engaged, HS and ZS).
+- HS route bf: following at ~10 km/h, the lead stopped; at 4.7 m the radar dropped it and the ACC accelerated at up
+  to +1.1 m/s^2 towards it, the driver braked 1.3 s later and stopped 1.6 m behind. At 6-7 km/h it was under the old
+  10.8 km/h minimum speed, so nothing warned; with 3.6 km/h "BRAKE!" comes 1.35 s before the driver braked (no extra
+  warnings in 247 HS and ZS rlog segments but one "lost" prompt at 9.6 km/h, none in the 12/5-12/7 HS drives).
 Lowering the set speed (lead_speed.py) can't go under 30 km/h and can't stop the car, so this tells the driver. The
 car port reports whether the radar tracks a lead (CarState.stockRadarLead) and the ACC's acceleration request
 (CarState.stockAccelRequest), used by the lost prompt; the MG ZS doesn't report the request (NaN), so there the car's
@@ -33,7 +37,7 @@ TTC_MAX = 5.0  # s, closing in on the lead within this time at the current speed
 STOP_MARGIN = 4.0  # m to stay behind the lead
 A_MIN = 0.5  # m/s^2, braking needed at least this much
 MIN_CLOSING_SPEED = 1.0  # m/s
-MIN_SPEED = 3.0  # m/s
+MIN_SPEED = 1.0  # m/s, also creeping in a queue (HS route bf)
 T_START = 0.2  # s the situation has to last before warning (single noisy frames)
 T_HOLD = 1.0  # s to keep warning after it ends, so it doesn't flicker
 RADAR_WARNING_LINGER = 5.0  # s selfdrived keeps them on screen after they end ("BRAKE!" as a silent note)
