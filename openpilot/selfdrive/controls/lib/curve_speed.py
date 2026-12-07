@@ -21,12 +21,22 @@ A_LAT_MAX = 2.5
 # swung from 3 Nm right to 3 Nm left within 0.5 s to get back to the lane center; route 60 had the same in an S-curve
 # at ~38 km/h. 2.0 targets ~42 km/h there instead of ~47 and starts slowing earlier
 A_LAT_MAX_CAR = {"MG_HS": 2.0}
-A_DECEL = 1.0  # m/s^2, gentle braking expected from the stock ACC once its set speed drops
+# m/s^2, braking expected from the stock ACC once its set speed drops. It brakes harder the further the car is above
+# the set speed, and a 5 km/h step down only gets -0.3 to -0.6 (MG HS route b0 S-curve), so 1.0 slowed down too late
+A_DECEL = 0.6
 # s from the first tap until the stock ACC starts braking: measured on an MG ZS on-ramp, set speed 70 -> 45 km/h
 # at 67 km/h, it braked ~1.5 s later (then at -1.3 to -1.5 m/s^2); without it the slowdown started inside the curve
 ACC_DELAY = 1.5
 T_LOOKAHEAD = 8.0  # s of the predicted path to look at
 MIN_CURVATURE = 1e-4  # 1/m, straighter than this is not a curve
+# the model's path underestimates curves ahead: in 11 MG HS curves (1.6+ m/s^2) the actual peak curvature was 1.31x the
+# path's highest one 3 s before the curve (median; 2.0x at 4 s), and its full curvature only showed up once the car
+# was in it (route b0 S-curve: target 58-75 km/h until the car was turning, then 34). Points further ahead count
+# FAR_BOOST more, fully from FAR_BOOST_T on. Replayed with A_DECEL 0.6 and the car port lowering the set speed
+# without its 2 km/h margin: 73% instead of 36% of those curves stay at or under 1.9 m/s^2 (the MG HS's 3 Nm is
+# ~1.7-1.9), the target is 5+ km/h under the actual speed 1.5% instead of 0.8% of the time
+FAR_BOOST = 0.25
+FAR_BOOST_T = 3.0  # s
 # m/s per s: after a curve the target goes back up gradually, so it doesn't flicker. 1.0 was too slow: after a turn
 # at an intersection (HS route 2a, R 15-20 m) the curve speed was back to 62 km/h but the target needed ~11 s to
 # get there, and the set speed crawled up from 30 with it (the lead had long gone)
@@ -43,7 +53,8 @@ def curve_speed(model, acc_delay: float = ACC_DELAY, a_lat_max: float = A_LAT_MA
   curvature = np.abs(np.asarray(model.orientationRate.z)) / v_path
 
   sel = t <= T_LOOKAHEAD
-  v_curve = np.sqrt(a_lat_max / np.maximum(curvature[sel], MIN_CURVATURE))
+  boost = 1.0 + FAR_BOOST * np.clip(t[sel] / FAR_BOOST_T, 0.0, 1.0)
+  v_curve = np.sqrt(a_lat_max / np.maximum(curvature[sel] * boost, MIN_CURVATURE))
   # the ACC keeps the current speed for acc_delay before it starts braking
   braking_dist = np.maximum(dist[sel] - v_path[0] * acc_delay, 0.0)
   v_now = np.sqrt(v_curve ** 2 + 2 * A_DECEL * braking_dist)
