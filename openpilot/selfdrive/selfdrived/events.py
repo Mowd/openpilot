@@ -531,6 +531,15 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
       Priority.LOW, VisualAlert.none, AudibleAlert.none, .1),
   },
 
+  # fork (MG HS/ZS): stop_ahead_warning.py
+  EventName.stopAhead: {
+    ET.PERMANENT: Alert(
+      "Stopping Ahead?",
+      "Be Ready to Brake",
+      AlertStatus.userPrompt, AlertSize.mid,
+      Priority.MID, VisualAlert.none, AudibleAlert.prompt, .1),
+  },
+
   EventName.ldw: {
     ET.PERMANENT: Alert(
       "Lane Departure Detected",
