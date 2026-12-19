@@ -12,6 +12,9 @@ The target never goes below the lead's own speed (its lowest over the last V_LEA
 is noisy): the stock ACC follows the lead anyway, and a lower set speed only holds the car back once the lead stops
 slowing. MG ZS route 41: a lead slowed from 42 to ~33 km/h, the target went down to 25 km/h (set speed 30), the ACC
 kept slowing to 30 behind a lead at 31-34 km/h, and the driver pressed the gas.
+The target stays above 0, which CarControl.cruiseControl.speedTarget uses for "no target". MG HS route 10a: stopping
+behind a lead (9 km/h, lead 4.8 m ahead and stopped, the model still asking for -1.5 m/s^2), the target came out at
+exactly 0, so the car port put the driver's set speed back (30 -> 50 km/h) and the driver braked; 12 times in a week.
 """
 import math
 from collections import deque
@@ -25,6 +28,7 @@ T_AHEAD = 4.0  # s, target = current speed + wanted acceleration over this time
 ACCEL_RC = 0.5  # s, smoothing of the model's wanted acceleration
 RELEASE_DELAY = 1.5  # s to hold the last target after it stops slowing: the wanted braking flickers around A_START
 V_LEAD_WINDOW = 1.0  # s, the target stays at or above the lowest lead speed over this time
+V_TARGET_MIN = 0.1  # m/s, lowest target: 0 means no target
 
 
 class LeadSpeed:
@@ -60,7 +64,7 @@ class LeadSpeed:
       # follows the wanted braking both ways while slowing, and lets go shortly after: a slow release held the
       # set speed down for ~10 s after the lead had gone, while the model already wanted to speed up
       if self.slowing:
-        self.target = max(v_ego + a * T_AHEAD, min(self.v_leads, default=0.0), 0.0)
+        self.target = max(v_ego + a * T_AHEAD, min(self.v_leads, default=0.0), V_TARGET_MIN)
         self.release_frames = round(RELEASE_DELAY / DT_MDL)
       elif self.release_frames > 0:
         self.release_frames -= 1
