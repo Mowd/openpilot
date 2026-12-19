@@ -22,6 +22,9 @@ On these cars the stock radar ACC controls the speed. Now and then its radar doe
   to +1.1 m/s^2 towards it, the driver braked 1.3 s later and stopped 1.6 m behind. At 6-7 km/h it was under the old
   10.8 km/h minimum speed, so nothing warned; with 3.6 km/h "BRAKE!" comes 1.35 s before the driver braked (no extra
   warnings in 247 HS and ZS rlog segments but one "lost" prompt at 9.6 km/h, none in the 12/5-12/7 HS drives).
+- HS routes e3 (12/13) and 10e (12/19): the driver was on the gas, turning at a junction or around something; the
+  "lost" prompt and once "BRAKE!" came on for a car 7-9 m ahead at about the same speed. With the gas pressed the
+  driver is the one accelerating (the stock ACC is overridden), so neither warns then, like with the brake pressed.
 Lowering the set speed (lead_speed.py) can't go under 30 km/h and can't stop the car, so this tells the driver. The
 car port reports whether the radar tracks a lead (CarState.stockRadarLead) and the ACC's acceleration request
 (CarState.stockAccelRequest), used by the lost prompt; the MG ZS doesn't report the request (NaN), so there the car's
@@ -101,7 +104,7 @@ class StockRadarWarning:
     else:
       self.v_leads.clear()
 
-    if not CS.stockRadarValid or not CS.cruiseState.enabled or CS.brakePressed:
+    if not CS.stockRadarValid or not CS.cruiseState.enabled or CS.brakePressed or CS.gasPressed:
       self.missed.reset()
       self.lost.reset()
       return False, False

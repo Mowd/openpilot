@@ -5,9 +5,9 @@ from openpilot.selfdrive.controls.lib.stock_radar_warning import LOST_T_START, T
                                                                     needs_braking
 
 
-def car_state(v=10.8, radar_lead=False, accel_request=0.0, cruise=True, brake=False, valid=True, a_ego=0.0):
+def car_state(v=10.8, radar_lead=False, accel_request=0.0, cruise=True, brake=False, valid=True, a_ego=0.0, gas=False):
   return SimpleNamespace(stockRadarValid=valid, stockRadarLead=radar_lead, stockAccelRequest=accel_request, vEgo=v,
-                         aEgo=a_ego, brakePressed=brake, cruiseState=SimpleNamespace(enabled=cruise))
+                         aEgo=a_ego, brakePressed=brake, gasPressed=gas, cruiseState=SimpleNamespace(enabled=cruise))
 
 
 def lead(d=38.0, v=2.8, present=True):
@@ -69,6 +69,14 @@ class TestStockRadarWarning:
     w = StockRadarWarning()
     assert run(w, car_state(), lead())
     assert not any(w.update(car_state(brake=True), lead()))
+
+  def test_not_while_the_driver_is_on_the_gas(self):
+    # HS routes e3 and 10e: the driver accelerating through a turn with a car close ahead
+    assert not run(StockRadarWarning(), car_state(gas=True), lead())
+    assert not lost(StockRadarWarning(), car_state(v=7.0, accel_request=1.0, gas=True), lead(d=8.0, v=7.0))
+    w = StockRadarWarning()
+    assert run(w, car_state(), lead())
+    assert not any(w.update(car_state(gas=True), lead()))
 
   def test_debounce_and_hold(self):
     w = StockRadarWarning()
