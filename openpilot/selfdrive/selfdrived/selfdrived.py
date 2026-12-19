@@ -18,6 +18,7 @@ from openpilot.common.gps import get_gps_location_service
 
 from openpilot.selfdrive.car.car_events import CarEvents
 from openpilot.selfdrive.controls.lib.stock_radar_warning import RADAR_WARNING_LINGER, StockRadarWarning
+from openpilot.selfdrive.controls.lib.stop_ahead_warning import StopAheadWarning
 from openpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from openpilot.selfdrive.selfdrived.events import Events, ET
 from openpilot.selfdrive.selfdrived.helpers import ExcessiveActuationCheck
@@ -114,6 +115,7 @@ class SelfdriveD:
     self.AM = AlertManager()
     self.events = Events()
     self.stock_radar_warning = StockRadarWarning()
+    self.stop_ahead_warning = StopAheadWarning()
     self.radar_missed_linger = 0
     self.radar_lost_linger = 0
 
@@ -471,6 +473,11 @@ class SelfdriveD:
       self.radar_lost_linger -= 1
     if (radar_lost or self.radar_lost_linger > 0) and not radar_missed:
       self.events.add(EventName.stockRadarLostLead)
+
+    # fork (MG HS/ZS): the model wants to stop ahead (red light, stop line) and there's no car for the stock ACC to follow
+    stock_acc = self.enabled and not self.CP.openpilotLongitudinalControl
+    if self.stop_ahead_warning.update(stock_acc, CS, self.sm['modelV2'], self.sm['radarState'].leadOne):
+      self.events.add(EventName.stopAhead)
 
     # GPS checks
     gps_ok = self.sm.recv_frame[self.gps_location_service] > 0 and (self.sm.frame - self.sm.recv_frame[self.gps_location_service]) * DT_CTRL < 2.0
