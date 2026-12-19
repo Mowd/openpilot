@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 
-from openpilot.selfdrive.controls.lib.lead_speed import A_START, RELEASE_DELAY, T_AHEAD, V_LEAD_WINDOW, LeadSpeed
+from openpilot.selfdrive.controls.lib.lead_speed import A_START, RELEASE_DELAY, T_AHEAD, V_LEAD_WINDOW, V_TARGET_MIN, LeadSpeed
 
 
 def model(a, v_lead=None, v_ego=17.0):
@@ -81,3 +81,12 @@ class TestLeadSpeed:
     for _ in range(40):
       ls.update(True, 13.0, model(-2.0, 10.0, 14.0), True, True)
     assert abs(ls.target - 9.0) < 0.1
+
+  def test_stopping_behind_a_lead_keeps_a_target(self):
+    # MG HS route 10a: 9 km/h behind a stopped lead, still braking hard; 0 would mean "no target" (driver's speed back)
+    ls = LeadSpeed()
+    run(ls, -1.0, v=10.0, v_lead=8.0)
+    for v in (5.0, 2.5, 1.0, 0.0):
+      target = run(ls, -1.5, v=v, v_lead=-0.2, frames=10)
+      assert ls.slowing
+      assert target == V_TARGET_MIN
