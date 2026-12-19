@@ -101,11 +101,14 @@ struct OnroadEvent @0xc4fa6047f024e718 {
     startupNoSecOcKey @63;
     startupMaster @64;
     startupCruiseCanceled @105;
-    stockRadarMissedLead @106;  # fork (MG HS/ZS): the stock radar ACC doesn't see a lead the camera sees closing in
-    stockRadarLostLead @107;  # fork (MG HS/ZS): the stock ACC accelerates with a lead close ahead its radar doesn't track
-    stockRadarMissedLeadInfo @108;  # fork (MG HS/ZS): silent note shown for a few seconds after stockRadarMissedLead ends
-    stopAhead @109;  # fork (MG HS/ZS): the model wants to stop ahead (red light, stop line) with no car ahead, stock ACC keeps going
     fcw @65;
+    sleepWarning @106;
+    # fork (MG HS/ZS): after upstream's events, enum ordinals can't skip. Logs before openpilot 1.0 have these as
+    # @106-@108 (106 is upstream's sleepWarning now)
+    stockRadarMissedLead @107;  # the stock radar ACC doesn't see a lead the camera sees closing in
+    stockRadarLostLead @108;  # the stock ACC accelerates with a lead close ahead its radar doesn't track
+    stockRadarMissedLeadInfo @109;  # silent note shown for a few seconds after stockRadarMissedLead ends
+    stopAhead @110;  # the model wants to stop ahead (red light, stop line) with no car ahead, stock ACC keeps going
     steerSaturated @66;
     belowEngageSpeed @67;
     noGps @68;
@@ -2204,7 +2207,9 @@ struct DriverMonitoringState {
   lockout @0 :Bool;
   lockoutCount @15 :Int8;
   lockoutMinutesRemaining @11 :Int8;
+  lockoutUntilRestart @16 :Bool;
   alert3Count @12 :Int8;
+  sleepAlert1Count @17 :Int8;
   noResponseCount @13 :Int8;
   noResponseForceDecel @14 :Bool;
 
@@ -2243,6 +2248,13 @@ struct DriverMonitoringState {
     pose @5 :Pose;
     wheeltouchFallbackPercent @6 :Int8;
     uncertainOffroadAlertPercent @7 :Int8;
+    alwaysOnSleep @8 :AlwaysOnSleep;
+
+    struct AlwaysOnSleep {
+      warning @0 :Bool;
+      validCount @1 :UInt32;
+      cooldownCount @2 :UInt32;
+    }
 
     struct DistractedTypes {
       pose @0: Bool;

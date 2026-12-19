@@ -19,7 +19,7 @@ from openpilot.selfdrive.controls.lib.latcontrol_angle import LatControlAngle, S
 from openpilot.selfdrive.controls.lib.latcontrol_curvature import LatControlCurvature
 from openpilot.selfdrive.controls.lib.latcontrol_torque import LatControlTorque
 from openpilot.selfdrive.controls.lib.longcontrol import LongControl
-from openpilot.selfdrive.controls.lib.curve_speed import CurveSpeed
+from openpilot.selfdrive.controls.lib.stock_acc_curve_speed import StockAccCurveSpeed
 from openpilot.selfdrive.controls.lib.lead_speed import LeadSpeed
 from openpilot.selfdrive.controls.lib.lead_moving_off import LeadMovingOff
 from openpilot.selfdrive.modeld.modeld import LAT_SMOOTH_SECONDS
@@ -55,7 +55,7 @@ class Controls:
 
     self.LoC = LongControl(self.CP)
     # fork: curve speed for cars whose stock ACC controls the speed (the car port moves its set speed)
-    self.curve_speed = CurveSpeed(self.CP.carFingerprint)
+    self.curve_speed = StockAccCurveSpeed(self.CP.carFingerprint)
     self.curve_speed_enabled = False
     self.lead_speed = LeadSpeed()
     self.lead_speed_enabled = False
@@ -98,7 +98,7 @@ class Controls:
     self.curvature = -self.VM.calc_curvature(steer_angle_without_offset, CS.vEgo, lp.roll)
 
     # Update Torque Params
-    if self.CP.lateralTuning.which() == 'torque':
+    if isinstance(self.LaC, LatControlTorque):
       torque_params = self.sm['lateralTorqueParameters']
       if self.sm.all_checks(['lateralTorqueParameters']) and torque_params.useParams:
         self.LaC.update_torque_parameters(torque_params.latAccelFactorFiltered, torque_params.latAccelOffsetFiltered,
