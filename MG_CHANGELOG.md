@@ -7,6 +7,12 @@
 - **commit**：od = opendbc（`Mowd/opendbc`），op = openpilot（`Mowd/openpilot`）。HS／ZS 各一個時用「／」分開。
 - 兩車的參數、功能差異見 `MG_HS_ZS_DIFF.md`（在 `hs-phev`）。這份紀錄在兩個分支內容相同，每次變更兩邊一起更新。
 
+## 2026-12-21
+
+| 時間 | 分支 | 變更 | 狀態 | commit |
+|---|---|---|---|---|
+|  | HS、ZS | **0x167 離手狀態固定為 1（fork 專屬）。** 原廠攝影機的 `FVCM_HSC2_FrP02`（0x167）在 bus 2 送出；safety 攔下它從 bus 2 轉發到 bus 0，再由 carcontroller 送出保留其他位元的版本，只把 `HandOffStrgWhlDetnStaHSC2` 固定為 1。parser 保留原始 CAN 位元，避免 DBC 未定義的欄位被清空；新增 safety 與 HUD 測試 | 🔶 | 待 commit |
+
 ## 2026-12-20
 
 | 時間 | 分支 | 變更 | 狀態 | commit |
