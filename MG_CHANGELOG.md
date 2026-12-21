@@ -11,7 +11,7 @@
 
 | 時間 | 分支 | 變更 | 狀態 | commit |
 |---|---|---|---|---|
-|  | HS、ZS | **0x167 離手狀態固定為 1（fork 專屬）。** 原廠攝影機的 `FVCM_HSC2_FrP02`（0x167）在 bus 2 送出；safety 攔下它從 bus 2 轉發到 bus 0，再由 carcontroller 送出保留其他位元的版本，只把 `HandOffStrgWhlDetnStaHSC2` 固定為 1。parser 保留原始 CAN 位元，避免 DBC 未定義的欄位被清空；新增 safety 與 HUD 測試 | 🔶 | 待 commit |
+|  | HS、ZS | **0x167 離手狀態固定為 1（fork 專屬）。** 原廠攝影機的 `FVCM_HSC2_FrP02`（0x167）在 bus 2 送出；safety 平時攔下它從 bus 2 轉發到 bus 0，再由 carcontroller 送出保留其他位元的版本，只把 `HandOffStrgWhlDetnStaHSC2` 固定為 1。parser 保留原始 CAN 位元，避免 DBC 未定義的欄位被清空；攝影機沒送新 0x167 時不重送舊封包；controller 超過 250 ms 沒送轉向指令時直接轉發原廠新 0x167（fail-open，避免遠光燈、速限輔助、車道偏離警示與 TJA/ICA 中斷）；新增 safety 與 HUD 測試 | 🔶 | od `2d68a702`、`ea1d2628` |
 
 ## 2026-12-20
 
