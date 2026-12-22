@@ -7,6 +7,12 @@
 - **commit**：od = opendbc（`Mowd/opendbc`），op = openpilot（`Mowd/openpilot`）。HS／ZS 各一個時用「／」分開。
 - 兩車的參數、功能差異見 `MG_HS_ZS_DIFF.md`（在 `hs-phev`）。這份紀錄在兩個分支內容相同，每次變更兩邊一起更新。
 
+## 2026-12-21
+
+| 時間 | 分支 | 變更 | 狀態 | commit |
+|---|---|---|---|---|
+| 2026-12-22 | HS | **0x167 離手狀態固定為 1（fork 專屬）。** 原廠攝影機的 `FVCM_HSC2_FrP02`（0x167）在 bus 2 送出；safety 在 controls_allowed 時攔下它從 bus 2 轉發到 bus 0，由 carcontroller（僅 CC.enabled 時）送出保留其他位元的版本並把 `HandOffStrgWhlDetnStaHSC2` 固定為 1，controls_allowed 為 false 時阻擋 controller TX 並直接轉發原廠（含警示）。parser 保留原始 CAN 位元，避免 DBC 未定義的欄位被清空；攝影機沒送新 0x167 時不重送舊封包，批次中的多筆封包逐筆轉發（發送時間集中於同一控制週期）；controller 的 HUD 超過 250 ms 沒送時直接轉發原廠新 0x167（fail-open，避免遠光燈、速限輔助、車道偏離警示與 TJA/ICA 中斷）；過期封包（>250 ms）不轉發；已知限制（Route 114 離線回放 9,000 筆）：CC.enabled/controls_allowed 約 95 ms 不同步期間可能漏 5 筆、啟用瞬間可能重複 2 筆（內容相同，非每次切換皆發生）；新增 safety 與 HUD 測試 | 🔶 | od `2d68a702`、`ea1d2628` |
+
 ## 2026-12-20
 
 | 時間 | 分支 | 變更 | 狀態 | commit |
