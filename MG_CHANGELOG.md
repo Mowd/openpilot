@@ -11,7 +11,8 @@
 
 | 時間 | 分支 | 變更 | 狀態 | commit |
 |---|---|---|---|---|
-| 21:10 | HS | **修正 `hs-exp` 啟用後 EPS 不跟轉向。** safety 檢查完 0x167 之後，巡航按鍵的判斷沒有用 `else if`，0x167 會再被當成 0x1fd 轉向指令檢查。HUD 位元組被解成扭力，0x167 和下一筆轉向都會被擋；被擋的 HUD 仍會更新轉發時間，原廠 0x167 也不會轉到 bus 0。改成與 `zs-exp` 相同的分支，0x167 只走 HUD 檢查。MG safety 測試 94 項通過；交錯重播時轉向與 HUD 都不再被擋 | 🔶 | od `cf422b55` |
+| 22:02 | HS | **`hs-exp` 的 1.0 大檔改回 LFS pointer。** 這 34 個檔（約 89 MB）的內容本來就在 `commaai/openpilot-lfs`，改回 pointer 後由 `./lfs.py pull` 下載。拿掉 1.0 為了避開上傳失敗而加的 `!filter` 和 `fetchexclude = *`。process replay 仍沒有公開的 MG 路線和參考 log，先排除 `mg`，否則 CI 會在重播前失敗。opendbc 改指到已合併的 `1ae2305d` | — | op `bb5009843`、`0c7e9398e`、`a6c4a0b04` |
+| 21:10 | HS | **修正 `hs-exp` 啟用後 EPS 不跟轉向。** safety 檢查完 0x167 之後，巡航按鍵的判斷沒有用 `else if`，0x167 會再被當成 0x1fd 轉向指令檢查。HUD 位元組被解成扭力，0x167 和下一筆轉向都會被擋；被擋的 HUD 仍會更新轉發時間，原廠 0x167 也不會轉到 bus 0。改成與 `zs-exp` 相同的分支，0x167 只走 HUD 檢查。MG safety 測試 94 項通過；交錯重播時轉向與 HUD 都不再被擋 | 🔶 | od `1ae2305d` |
 
 ## 2026-12-21
 
