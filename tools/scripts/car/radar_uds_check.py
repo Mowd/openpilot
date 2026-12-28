@@ -10,8 +10,11 @@ Stock AEB stays off while the radar is silent. Power-cycle the car afterwards.
 
 usage: python3 tools/scripts/car/radar_uds_check.py
 """
+import sys
 import time
+from subprocess import CalledProcessError, check_output
 
+from opendbc.car.structs import CarParams
 from panda import Panda
 
 RADAR_TX = 0x734
@@ -44,8 +47,16 @@ def request(panda, payload, label):
 
 
 def main():
+  try:
+    check_output(["pidof", "pandad"])
+    print("pandad is running, please kill openpilot before running this script! (aborted)")
+    sys.exit(1)
+  except CalledProcessError as e:
+    if e.returncode != 1:
+      raise
+
   panda = Panda()
-  panda.set_safety_mode(Panda.SAFETY_ELM327)
+  panda.set_safety_mode(CarParams.SafetyModel.elm327)
   print("radar UDS check on 0x734/0x73c bus 0")
   request(panda, b"\x10\x03", "extended session")
   resp = request(panda, b"\x28\x03\x01", "communication control disable rx/tx")
