@@ -7,12 +7,6 @@
 - **commit**：od = opendbc（`Mowd/opendbc`），op = openpilot（`Mowd/openpilot`）。HS／ZS 各一個時用「／」分開。
 - 兩車的參數、功能差異見 `MG_HS_ZS_DIFF.md`（在 `hs-phev`）。這份紀錄在兩個分支內容相同，每次變更兩邊一起更新。
 
-## 2026-12-28
-
-| 時間 | 分支 | 變更 | 狀態 | commit |
-|---|---|---|---|---|
-| 15:09 | HS | **實驗分支 `hs-oplong`：MG HS 可選 openpilot 縱向。** 預設關閉，行為與 `hs-exp` 相同，原廠 ACC 與 AEB 不變。開啟 Alpha 縱向後，用 UDS 讓前雷達停止發送，改由 openpilot 送 `0x242` 加速度請求，並補 `0x244`/`0x246`。這是實驗，雷達是否接受靜默、ESP 是否接受偽造請求，都還沒有實車確認。開啟後 AEB 會失效 | 🔶 | od `773f4ae7` |
-
 ## 2026-12-25
 
 | 時間 | 分支 | 變更 | 狀態 | commit |
