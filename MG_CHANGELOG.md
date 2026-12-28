@@ -11,7 +11,7 @@
 
 | 時間 | 分支 | 變更 | 狀態 | commit |
 |---|---|---|---|---|
-| 17:40 | HS | **修正按下 SET 後儀表沒有設定速度。** route 152 裡 SET 有讓 openpilot 設成 40 km/h，但 `cruiseState.speed` 一直是 0，送給儀表的 `0x246` 設定速度也是 0。`carstate` 讀 `vCruise` 時，card 還沒寫入這個值，而且 `vCruise` 是 km/h、`cruiseState.speed` 是 m/s。儀表改送 `vCruise`；card 在 openpilot 縱向時把設定速度寫回 `cruiseState.speed` | 🔶 | od `d111cd1c` |
+| 17:40 | HS | **修正按下 SET 後儀表沒有設定速度。** route 152 裡 SET 有讓 openpilot 設成 40 km/h，但 `cruiseState.speed` 一直是 0，送給儀表的 `0x246` 設定速度也是 0。`carstate` 讀 `vCruise` 時，card 還沒寫入這個值，而且 `vCruise` 是 km/h、`cruiseState.speed` 是 m/s。儀表改送 `vCruise`；card 在 openpilot 縱向時把設定速度寫回 `cruiseState.speed` | 🔶 | od `d111cd1c`、op `159e7607c` |
 | 17:20 | HS | **修正開啟 Alpha 縱向後出現 Unknown Vehicle Variant。** 雷達靜默後，`carstate` 仍去讀 `0x242`/`0x246`。解析器只收 bus 0 的來訊，不收自己送出的回音，這兩筆逾時後就報 CAN error。開啟 openpilot 縱向時不再把這兩筆當成必要訊息 | 🔶 | od `ea5ef3c0` |
 | 17:10 | HS | **`radar_uds_check.py` 改用 ELM327 param 1。** 實車第一次查詢時，`0x10 0x03` 和 `0x28` 都沒有回應。腳本先前用預設 param 0，會把匯流排切到 OBD；MG HS 的雷達只在線束的 ADAS CAN 上回答。腳本現在會先數 1 秒內的 `0x242`，並印出 `0x73c` 出現在哪一條 bus | — | op `a520e74ab` |
 | 17:00 | HS | **修正 `radar_uds_check.py` 無法啟動。** 這支腳本誤用已不存在的 `Panda.SAFETY_ELM327`，一執行就退出，雷達沒有收到 UDS。改成與其他診斷腳本相同的 `CarParams.SafetyModel.elm327`，並在 pandad 還在跑時直接中止 | — | op `23b4d6efa` |
