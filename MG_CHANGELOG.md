@@ -11,6 +11,7 @@
 
 | 時間 | 分支 | 變更 | 狀態 | commit |
 |---|---|---|---|---|
+| 18:30 | HS | **修正前車起步後車子不走。** route 156 停住後，前車離開時 planner 已把 `shouldStop` 清掉，`resume` 也是 1，但 `cruiseState.standstill` 跟著車輛靜止一直是 1，longcontrol 就停在 stopping，加速度請求維持 -2.0。駕駛踩油門後車子才走。openpilot 縱向改成與其他可自動起步的車相同，`cruiseState.standstill` 固定為 0。控制器在靜止且加速度請求仍不大於 0 時才送狀態 6 和 -2.0；請求轉正後改送狀態 2，並依原廠 route 140 把 `ACCGoReq` 維持約 0.5 秒 | 🔶 | od `213d76c4` |
 | 18:20 | HS | **補上 MG 雷達加速度幀的固定位元。** route 156 在 `22d89f235` 上，設定速度到 50–52，沒踩油門時大多只在 10 km/h 附近。SET 後沒有前車，車速從 21.5 降到 17.4 km/h，當時請求是 +0.26 和 +0.49 m/s²，送出的 `ACCAccReqSts` 已是 0。原廠 route 140 的 87055 筆 `0x242` 裡，byte 4 全是 `0xFF`，byte 3 只出現 `0x8F`、`0x9F`、`0xCF`。DBC 沒有命名這些位元，packer 送出 0。現在加速度幀補上這些固定位元並重算 checksum | 🔶 | od `fba4cd49` |
 | 17:57 | HS | **修正 openpilot 縱向只會煞車、不會加速。** route 154 裡，要求加速時平均加速度是 -0.29 m/s²，要求煞車低於 -0.5 時實際加速度約 -0.85，和請求接近。原廠 route 140 加速時 `ACCAccReqSts` 是 0，容許值是 3.175；煞車時這個狀態才是 1。先前加速也送 1，容許值送 0。現在加速改送 0，煞車維持 1，容許值改成 3.175。safety 把非零加速度也當成縱向請求，避免狀態 0 的加速幀在未允許時送出 | 🔶 | od `49746344` |
 | 17:40 | HS | **修正按下 SET 後儀表沒有設定速度。** route 152 裡 SET 有讓 openpilot 設成 40 km/h，但 `cruiseState.speed` 一直是 0，送給儀表的 `0x246` 設定速度也是 0。`carstate` 讀 `vCruise` 時，card 還沒寫入這個值，而且 `vCruise` 是 km/h、`cruiseState.speed` 是 m/s。儀表改送 `vCruise`；card 在 openpilot 縱向時把設定速度寫回 `cruiseState.speed` | 🔶 | od `d111cd1c`、op `159e7607c` |
