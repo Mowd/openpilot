@@ -13,6 +13,7 @@ from openpilot.common.realtime import config_realtime_process, Priority, Ratekee
 from openpilot.common.swaglog import cloudlog, ForwardingHandler
 
 from opendbc.car import DT_CTRL, structs
+from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.can_definitions import CanData, CanRecvCallable, CanSendCallable
 from opendbc.car.carlog import carlog
 from opendbc.car.fw_versions import ObdCallback
@@ -191,6 +192,12 @@ class Car:
     # TODO: mirror the carState.cruiseState struct?
     CS.vCruise = float(self.v_cruise_helper.v_cruise_kph)
     CS.vCruiseCluster = float(self.v_cruise_helper.v_cruise_cluster_kph)
+    # MG openpilot longitudinal has no radar set speed. carstate runs before vCruise exists.
+    if self.CP.carFingerprint == "MG_HS" and self.CP.openpilotLongitudinalControl:
+      if self.v_cruise_helper.v_cruise_initialized:
+        CS.cruiseState.speed = CS.vCruise * CV.KPH_TO_MS
+      else:
+        CS.cruiseState.speed = 0.0
 
     return CS, RD
 
