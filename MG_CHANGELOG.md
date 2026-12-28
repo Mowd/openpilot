@@ -11,7 +11,7 @@
 
 | 時間 | 分支 | 變更 | 狀態 | commit |
 |---|---|---|---|---|
-| 17:00 | HS | **修正 `radar_uds_check.py` 無法啟動。** 這支腳本誤用已不存在的 `Panda.SAFETY_ELM327`，一執行就退出，雷達沒有收到 UDS。改成與其他診斷腳本相同的 `CarParams.SafetyModel.elm327`，並在 pandad 還在跑時直接中止 | — | op 待填 |
+| 17:00 | HS | **修正 `radar_uds_check.py` 無法啟動。** 這支腳本誤用已不存在的 `Panda.SAFETY_ELM327`，一執行就退出，雷達沒有收到 UDS。改成與其他診斷腳本相同的 `CarParams.SafetyModel.elm327`，並在 pandad 還在跑時直接中止 | — | op `23b4d6efa` |
 | 15:09 | HS | **實驗分支 `hs-oplong`：MG HS 可選 openpilot 縱向。** 預設關閉，行為與 `hs-exp` 相同，原廠 ACC 與 AEB 不變。開啟 Alpha 縱向後，用 UDS 讓前雷達停止發送，改由 openpilot 送 `0x242` 加速度請求，並補 `0x244`/`0x246`。這是實驗，雷達是否接受靜默、ESP 是否接受偽造請求，都還沒有實車確認。開啟後 AEB 會失效 | 🔶 | od `773f4ae7` |
 
 ## 2026-12-25
