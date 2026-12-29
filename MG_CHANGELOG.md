@@ -7,6 +7,12 @@
 - **commit**：od = opendbc（`Mowd/opendbc`），op = openpilot（`Mowd/openpilot`）。HS／ZS 各一個時用「／」分開。
 - 兩車的參數、功能差異見 `MG_HS_ZS_DIFF.md`（在 `hs-phev`）。這份紀錄在兩個分支內容相同，每次變更兩邊一起更新。
 
+## 2026-12-29
+
+| 時間 | 分支 | 變更 | 狀態 | commit |
+|---|---|---|---|---|
+| 17:37 | HS、ZS | **完成 openpilot 1.0 測試，合回一般分支。** `hs-phev` 合併 `hs-phev-1.0`，`zs` 合併 `zs-1.0`。兩車沿用各自的 opendbc 設定與原廠離手警示，保留 HS 的 0xAF 計數器修正。 | 🔶 | op `406ec7a5d`／`15a11a297`，od `e8f5b851`／`ca0a06be` |
+
 ## 2026-12-22
 
 | 時間 | 分支 | 變更 | 狀態 | commit |
