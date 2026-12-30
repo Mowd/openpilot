@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay MG HS radar handover from local rlogs or read the recorded event from qlogs. Each argument is an independent recording, ideally segment 0."""
+"""Replay MG HS radar handover from local rlogs or read the recorded event from qlogs. Parked comparison requires segment 0 of an rlog."""
 
 import argparse
 import json
@@ -11,7 +11,9 @@ from openpilot.tools.lib.logreader import LogReader
 
 def trace(path: Path) -> dict:
   reports: list[dict] = []
+  windows: list[dict] = []
   monitor = MgRadarMonitor(reports.append)
+  window_status = "missing_route_start"
   start = None
   qlog = 'qlog' in path.name
   for msg in LogReader(str(path)):
@@ -27,16 +29,23 @@ def trace(path: Path) -> dict:
         if isinstance(event, dict) and event.get("event") == "mg_ecm_0d":
           return event
       continue
+    if msg.which() == "sentinel" and msg.sentinel.type == "startOfRoute":
+      # A later segment can begin in Park too. Only compare controller startup.
+      monitor = MgRadarMonitor(reports.append, windows.append)
+      window_status = "incomplete_window"
     if msg.which() != "can":
       continue
     monitor.update(msg.logMonoTime, ((f.address, f.dat, f.src) for f in msg.can))
     if reports:
       report = reports[0]
       report["offset_s"] = round((report["onset_ns"] - start) / 1e9, 4)
+      if windows:
+        report["stock_window"] = windows[0]
       return report
   if qlog:
-    return {"event": None, "reason": "no recorded mg_ecm_0d event"}
-  return {"observed_fb": monitor.last_fb is not None, "onset_ns": None}
+    return {"event": None, "reason": "no recorded mg_ecm_0d event, need full rlog for parked comparison"}
+  return {"observed_fb": monitor.last_fb is not None, "onset_ns": None,
+          "stock_window": windows[0] if windows else {"status": window_status}}
 
 
 if __name__ == "__main__":

@@ -67,3 +67,59 @@ class TestMgRadarMonitor(unittest.TestCase):
     self.assertEqual(self.reports[0]["first_echo_counter"], 2)
     self.assertEqual(self.reports[0]["echo_count"], 1)
     self.assertEqual(self.reports[0]["max_242_gap_ms"], 20)
+
+
+class TestParkedComparison(unittest.TestCase):
+  def replay(self, *, start=True, gear=1, speed=0, fb=0x11, bus=1, gap=None, stride=10, before_start=()):
+    self.events = []
+    self.windows = []
+    self.monitor = MgRadarMonitor(self.events.append, self.windows.append)
+    self.monitor.update(0, before_start)
+    if start:
+      self.monitor.update(0, [frame(0x1FD, src=128)])
+    for ms in range(0, 5000, stride):
+      frames = [frame(0xFB, fb), frame(0x242), frame(0x244), frame(0x246),
+                (0x194, bytes(3) + bytes([gear]) + bytes(4), 0), (0x23C, bytes(3) + bytes([speed]) + bytes(4), 0)]
+      if gap is None or ms not in gap:
+        frames.append(frame(0x350, src=bus))
+      self.monitor.update(ms * 1_000_000, iter(frames))
+    self.monitor.update(5_000_000_000, [])
+    self.monitor.update(6_000_000_000, [])
+
+  def test_one_summary_then_late_onset(self):
+    self.replay(before_start=[(0x734, b"\x03\x22" + bytes(6), 128)])
+    self.assertEqual(len(self.windows), 1)
+    self.assertEqual(self.windows[0]["status"], "matches_route_140")
+    self.assertEqual(self.windows[0]["fb_bytes"], [0x11])
+    self.assertEqual(self.windows[0]["counts"]["bus0_0fb"], 500)
+    for ms in (6010, 6020, 6030):
+      self.monitor.update(ms * 1_000_000, [frame(0xFB, 0x0D)])
+    self.assertEqual(self.events[0]["onset_ns"], 6_010_000_000)
+
+  def test_rejected_steering_is_not_startup(self):
+    self.replay(start=False, before_start=[frame(0x1FD, src=192)])
+    self.assertFalse(self.windows)
+
+  def test_gap_wrong_bus_and_low_rate(self):
+    for kwargs in ({"gap": range(150)}, {"gap": range(500, 700)}, {"gap": range(4800, 5000)}, {"bus": 0}, {"stride": 20}):
+      with self.subTest(**kwargs):
+        self.replay(**kwargs)
+        self.assertEqual(self.windows[0]["status"], "insufficient_data")
+
+  def test_gear_speed_and_fb(self):
+    for kwargs, status in (({"gear": 4}, "not_parked"), ({"gear": 0x11}, "not_parked"), ({"speed": 1}, "not_parked"),
+                           ({"fb": 5}, "different_fb")):
+      with self.subTest(**kwargs):
+        self.replay(**kwargs)
+        self.assertEqual(self.windows[0]["status"], status)
+
+  def test_radar_tx_before_startup_invalidates_window(self):
+    for tx in (frame(0x242, src=192), frame(0x244, src=128), frame(0x246, src=128), (0x734, b"\x03\x28" + bytes(6), 128)):
+      with self.subTest(tx=tx):
+        self.replay(before_start=[tx])
+        self.assertEqual(self.windows[0]["status"], "unexpected_radar_tx")
+
+  def test_sustained_onset_takes_precedence(self):
+    self.replay(fb=0x0D)
+    self.assertFalse(self.windows)
+    self.assertEqual(self.events[0]["onset_ns"], 0)

@@ -159,9 +159,13 @@ class Car:
     self.params.put("CarParamsPersistent", cp_bytes)
 
     self.mg_monitor = None
-    if self.CP.carFingerprint == "MG_HS" and self.CP.flags & MgFlags.PHEV and self.CP.openpilotLongitudinalControl:
+    if self.CP.carFingerprint == "MG_HS" and self.CP.flags & MgFlags.PHEV:
       # errorLogMessage is retained even in qlogs, where raw CAN is heavily downsampled.
-      self.mg_monitor = MgRadarMonitor(lambda event: cloudlog.event("mg_ecm_0d", error=True, **event))
+      # A normal startup summary belongs in the full rlog, not in the error stream.
+      self.mg_monitor = MgRadarMonitor(
+        lambda event: cloudlog.event("mg_ecm_0d", error=True, **event),
+        report_window=None if self.CP.openpilotLongitudinalControl else lambda event: cloudlog.event("mg_stock_radar_window", **event),
+      )
       self.can_callbacks = can_comm_callbacks(self.can_sock, self.pm.sock['sendcan'], self.mg_monitor)
 
     self.v_cruise_helper = VCruiseHelper(self.CP)
