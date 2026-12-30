@@ -7,6 +7,12 @@
 - **commit**：od = opendbc（`Mowd/opendbc`），op = openpilot（`Mowd/openpilot`）。HS／ZS 各一個時用「／」分開。
 - 兩車的參數、功能差異見 `MG_HS_ZS_DIFF.md`（在 `hs-phev`）。這份紀錄在兩個分支內容相同，每次變更兩邊一起更新。
 
+## 2026-12-30
+
+| 時間 | 分支 | 變更 | 狀態 | commit |
+|---|---|---|---|---|
+| 11:28 | HS 實驗分支 `hs-oplong` | HS PHEV 開啟實驗縱向時，記錄 `0xFB` 首位元組持續為 `0x0D` 的時間。新增 `tools/scripts/car/mg_radar_trace.py`，可回放 rlog 或讀取新版 qlog 的 `mg_ecm_0d` 事件。回放 152、154、156、164，從原廠最後一筆 `0x242` 到出現 `0x0D` 約 268～291 ms。多筆訊息同時停送，尚未確認原因。未修改加速、煞車或 safety。 | 🔶 | op `41d76ef42` |
+
 ## 2026-12-28
 
 | 時間 | 分支 | 變更 | 狀態 | commit |
