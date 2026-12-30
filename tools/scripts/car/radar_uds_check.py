@@ -7,7 +7,8 @@ the harness ADAS CAN, not through the OBD port, so this uses ELM327 with safety 
 Route 166 stopped 0x242 after 0x28, while bus 0 kept receiving a frozen 0x16C.
 openpilot must not transmit 0x16C while that stock frame is still present.
 This script counts both IDs, tries the current silence command, and if 0x16C remains
-tries communication type 0x03 and a radar reset. It restores communication before exit.
+tries communication type 0x03 and a programming session. Route 169 rejected radar
+reset with 7F 11 83 while the car was READY. The script restores communication before exit.
 
 Stock AEB stays off while the radar is silent. Power-cycle the car afterwards.
 
@@ -130,20 +131,19 @@ def main():
     if power == 0:
       print("0x16C stopped only after communication type 0x03.")
     else:
-      print("0x16C still present. Resetting radar 0x734, then silencing again.")
-      send_isotp(panda, b"\x11\x01")
-      time.sleep(2.0)
-      request(panda, b"\x10\x03", "extended session after reset")
-      resp = request(panda, b"\x28\x03\x03", "communication control after reset")
-      if accepted(resp):
-        print("positive response: radar accepted 0x28 03 03 after reset")
+      print("0x16C still present. Requesting programming session 0x10 02.")
+      resp = request(panda, b"\x10\x02", "programming session")
+      if resp is not None and len(resp) > 2 and resp[1] == 0x50 and resp[2] == 0x02:
+        print("positive response: radar accepted programming session")
       elif resp is not None and len(resp) > 3 and resp[1] == 0x7F:
         print(f"negative response, NRC 0x{resp[3]:02x}")
-      radar, power = report_counts("after radar reset", panda)
+      radar, power = report_counts("after programming session", panda)
       if power == 0:
-        print("0x16C stopped after the radar reset.")
+        print("0x16C stopped after the programming session.")
       else:
         print("0x16C still present. Do not transmit a second 0x16C.")
+        request(panda, b"\x10\x03", "extended session after programming session")
+        request(panda, b"\x28\x03\x03", "communication control after programming session")
 
   request(panda, b"\x28\x00\x03", "communication control enable rx/tx, normal and network management")
   request(panda, b"\x28\x00\x01", "communication control enable rx/tx")
