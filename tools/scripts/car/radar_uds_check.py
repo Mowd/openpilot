@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Parked check: does the MG HS front radar answer UDS communication control?
+"""Parked check: does silencing the MG HS front radar also stop 0x16C?
 
 Run in P with the car on, after stopping openpilot. MG HS radar diagnostics answer on
 the harness ADAS CAN, not through the OBD port, so this uses ELM327 with safety param 1.
 
-A positive response to 0x28 means the later openpilot longitudinal path can try to
-silence the radar. No response means that path is not available yet.
+Route 166 stopped 0x242 after 0x28, while bus 0 kept receiving a frozen 0x16C.
+openpilot must not transmit 0x16C while that stock frame is still present.
+This script counts both IDs, tries the current silence command, and if 0x16C remains
+tries communication type 0x03. It restores communication before exit.
 
 Stock AEB stays off while the radar is silent. Power-cycle the car afterwards.
 
@@ -21,6 +23,7 @@ from panda import Panda
 RADAR_TX = 0x734
 RADAR_RX = 0x73C
 RADAR_FRAME = 0x242
+POWER_FRAME = 0x16C
 BUS = 0
 
 
@@ -52,15 +55,34 @@ def request(panda, payload, label):
   return dat
 
 
-def radar_frames(panda, timeout=1.0):
-  seen = 0
+def count_frames(panda, timeout=1.0):
+  radar = 0
+  power = 0
+  power_payloads = set()
   deadline = time.monotonic() + timeout
   while time.monotonic() < deadline:
-    for addr, _dat, bus in panda.can_recv():
-      if addr == RADAR_FRAME and bus == BUS:
-        seen += 1
+    for addr, dat, bus in panda.can_recv():
+      if bus != BUS:
+        continue
+      if addr == RADAR_FRAME:
+        radar += 1
+      elif addr == POWER_FRAME:
+        power += 1
+        power_payloads.add(bytes(dat).hex())
     time.sleep(0.01)
-  return seen
+  return radar, power, power_payloads
+
+
+def report_counts(label, panda):
+  radar, power, payloads = count_frames(panda)
+  print(f"{label}: 0x242 {radar}  0x16C {power}  0x16C payloads {len(payloads)}")
+  if payloads:
+    print(f"  0x16C sample {sorted(payloads)[0]}")
+  return radar, power
+
+
+def accepted(resp):
+  return resp is not None and len(resp) > 1 and resp[1] == 0x68
 
 
 def main():
@@ -76,22 +98,42 @@ def main():
   # Param 1 keeps the harness buses. Param 0 multiplexes the OBD port, and this radar does not answer there.
   panda.set_safety_mode(CarParams.SafetyModel.elm327, 1)
   print("radar UDS check on 0x734/0x73c bus 0, elm327 param 1")
-  alive = radar_frames(panda)
-  print(f"radar 0x242 frames on bus 0 in 1s: {alive}")
-  if alive == 0:
+  radar, power = report_counts("before", panda)
+  if radar == 0:
     print("no 0x242: radar is not talking on bus 0. Turn the car on and retry before judging UDS.")
+  if power == 0:
+    print("no 0x16C: the power frame is already absent before the silence command.")
 
   request(panda, b"\x10\x03", "extended session")
-  resp = request(panda, b"\x28\x03\x01", "communication control disable rx/tx")
+  resp = request(panda, b"\x28\x03\x01", "communication control disable rx/tx, normal messages")
   if resp is None:
     print("no response: radar did not answer 0x28")
   elif len(resp) > 3 and resp[1] == 0x7F:
     print(f"negative response, NRC 0x{resp[3]:02x}")
-  elif len(resp) > 1 and resp[1] == 0x68:
-    print("positive response: radar accepted 0x28")
+  elif accepted(resp):
+    print("positive response: radar accepted 0x28 03 01")
   else:
     print("unexpected response")
+
+  radar, power = report_counts("after 0x28 03 01", panda)
+  if radar == 0 and power == 0:
+    print("0x16C stopped with the radar. openpilot can send its own power frame after this silence.")
+  elif power > 0:
+    print("0x16C still present. Trying communication type 0x03.")
+    request(panda, b"\x10\x03", "extended session again")
+    resp = request(panda, b"\x28\x03\x03", "communication control disable rx/tx, normal and network management")
+    if accepted(resp):
+      print("positive response: radar accepted 0x28 03 03")
+    elif resp is not None and len(resp) > 3 and resp[1] == 0x7F:
+      print(f"negative response, NRC 0x{resp[3]:02x}")
+    radar, power = report_counts("after 0x28 03 03", panda)
+    if power == 0:
+      print("0x16C stopped only after communication type 0x03.")
+    else:
+      print("0x16C still present. Do not transmit a second 0x16C.")
+
   request(panda, b"\x28\x00\x01", "communication control enable rx/tx")
+  report_counts("after restore", panda)
   print("done. power-cycle the car before driving if the radar stayed silent")
 
 
