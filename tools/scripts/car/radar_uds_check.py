@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
-"""Parked check: does silencing the MG HS front radar also stop 0x16C?
+"""Parked check: with the car powered but not READY, does programming session stop 0x16C?
 
-Run in P with the car on, after stopping openpilot. MG HS radar diagnostics answer on
-the harness ADAS CAN, not through the OBD port, so this uses ELM327 with safety param 1.
+Run in P after stopping openpilot. MG HS radar diagnostics answer on the harness
+ADAS CAN, not through the OBD port, so this uses ELM327 with safety param 1.
 
-Route 166 stopped 0x242 after 0x28, while bus 0 kept receiving a frozen 0x16C.
-openpilot must not transmit 0x16C while that stock frame is still present.
-This script counts both IDs, tries the current silence command, and if 0x16C remains
-tries communication type 0x03 and radar subnet commands 1 through 14. Route 16b
-rejected programming session with 7F 10 83 while the car was READY. The script
-restores communication before exit.
+READY already rejected programming session with 7F 10 83. This script silences the
+radar, and if stock 0x16C remains it asks for programming session 0x10 02. It prints
+a plain result, then restores communication. Drive startup does not send 0x10 02.
 
 Stock AEB stays off while the radar is silent. Power-cycle the car afterwards.
 
@@ -50,10 +47,10 @@ def request(panda, payload, label):
   send_isotp(panda, payload)
   resp = recv_radar(panda)
   if resp is None:
-    print(f"{label}: tx {payload.hex()} rx None")
+    print(f"{label}: 送出 {payload.hex()}，雷達沒有回答")
     return None
   bus, dat = resp
-  print(f"{label}: tx {payload.hex()} rx bus {bus} {dat.hex()}")
+  print(f"{label}: 送出 {payload.hex()}，雷達回覆 {dat.hex()}")
   return dat
 
 
@@ -77,83 +74,107 @@ def count_frames(panda, timeout=1.0):
 
 def report_counts(label, panda):
   radar, power, payloads = count_frames(panda)
-  print(f"{label}: 0x242 {radar}  0x16C {power}  0x16C payloads {len(payloads)}")
+  print(f"{label}: 雷達 0x242 有 {radar} 筆，動力幀 0x16C 有 {power} 筆")
   if payloads:
-    print(f"  0x16C sample {sorted(payloads)[0]}")
+    print(f"  0x16C 內容範例 {sorted(payloads)[0]}")
   return radar, power
 
 
-def accepted(resp):
-  return resp is not None and len(resp) > 1 and resp[1] == 0x68
+def nrc(resp):
+  if resp is not None and len(resp) > 3 and resp[1] == 0x7F:
+    return resp[3]
+  return None
+
+
+def accepted(resp, positive):
+  return resp is not None and len(resp) > len(positive) and resp[1:1 + len(positive)] == positive
+
+
+def restore(panda):
+  request(panda, b"\x10\x03", "回到延伸診斷")
+  request(panda, b"\x28\x00\x03", "恢復雷達收送，含網路管理")
+  request(panda, b"\x28\x00\x01", "恢復雷達收送")
+  report_counts("恢復之後", panda)
 
 
 def main():
   try:
     check_output(["pidof", "pandad"])
-    print("pandad is running, please kill openpilot before running this script! (aborted)")
+    print("openpilot 還在跑，這次檢查沒有開始。")
+    print("請先執行：tmux kill-session -t comma")
+    print("然後再執行：python3 /data/openpilot/tools/scripts/car/radar_uds_check.py")
     sys.exit(1)
   except CalledProcessError as e:
     if e.returncode != 1:
       raise
 
+  print("開始停車檢查。這次不要開車。")
+  print("請確認：排檔在 P，儀表有亮，儀表沒有 READY。")
+
   panda = Panda()
   # Param 1 keeps the harness buses. Param 0 multiplexes the OBD port, and this radar does not answer there.
   panda.set_safety_mode(CarParams.SafetyModel.elm327, 1)
-  print("radar UDS check on 0x734/0x73c bus 0, elm327 param 1")
-  radar, power = report_counts("before", panda)
+
+  radar, power = report_counts("檢查前", panda)
   if radar == 0:
-    print("no 0x242: radar is not talking on bus 0. Turn the car on and retry before judging UDS.")
+    print("結果：車上沒有雷達訊號。請確認車子有通電，而且 comma 接的是車上線束，不是只插充電線。")
+    sys.exit(1)
   if power == 0:
-    print("no 0x16C: the power frame is already absent before the silence command.")
+    print("檢查前就沒有 0x16C。後面仍會繼續，但這次不能判斷程式工作階段有沒有停掉它。")
 
-  request(panda, b"\x10\x03", "extended session")
-  resp = request(panda, b"\x28\x03\x01", "communication control disable rx/tx, normal messages")
-  if resp is None:
-    print("no response: radar did not answer 0x28")
-  elif len(resp) > 3 and resp[1] == 0x7F:
-    print(f"negative response, NRC 0x{resp[3]:02x}")
-  elif accepted(resp):
-    print("positive response: radar accepted 0x28 03 01")
-  else:
-    print("unexpected response")
+  request(panda, b"\x10\x03", "進入延伸診斷")
+  resp = request(panda, b"\x28\x03\x01", "請雷達停止一般訊息")
+  if not accepted(resp, b"\x68"):
+    print("結果：雷達沒有接受靜音。把上面整段輸出貼回來。")
+    restore(panda)
+    sys.exit(1)
 
-  radar, power = report_counts("after 0x28 03 01", panda)
-  if radar == 0 and power == 0:
-    print("0x16C stopped with the radar. openpilot can send its own power frame after this silence.")
-  elif power > 0:
-    print("0x16C still present. Trying communication type 0x03.")
-    request(panda, b"\x10\x03", "extended session again")
-    resp = request(panda, b"\x28\x03\x03", "communication control disable rx/tx, normal and network management")
-    if accepted(resp):
-      print("positive response: radar accepted 0x28 03 03")
-    elif resp is not None and len(resp) > 3 and resp[1] == 0x7F:
-      print(f"negative response, NRC 0x{resp[3]:02x}")
-    radar, power = report_counts("after 0x28 03 03", panda)
-    if power == 0:
-      print("0x16C stopped only after communication type 0x03.")
+  radar, power = report_counts("靜音之後", panda)
+  if radar > 0:
+    print("結果：雷達訊息還在。把上面整段輸出貼回來。")
+    restore(panda)
+    sys.exit(1)
+
+  if power > 0:
+    print("0x16C 還在。接著再試一次含網路管理的靜音。")
+    request(panda, b"\x10\x03", "再次進入延伸診斷")
+    request(panda, b"\x28\x03\x03", "請雷達停止一般訊息和網路管理")
+    radar, power = report_counts("第二次靜音之後", panda)
+
+  if power == 0:
+    print("結果：靜音之後 0x16C 已經停了。先不要開車，把上面整段輸出貼回來。")
+    restore(panda)
+    print("檢查結束。請把車子完全熄火，等 10 秒，再正常啟動。")
+    return
+
+  print("0x16C 還在。現在詢問雷達能不能進入程式工作階段。")
+  resp = request(panda, b"\x10\x02", "程式工作階段")
+  code = nrc(resp)
+  if code == 0x83:
+    print("結果：雷達拒絕了，原因是車輛還在可行駛狀態。")
+    print("請把車子完全熄火。不要踩煞車，再按一下啟動鍵，讓儀表亮起來但不要出現 READY。")
+    print("然後重新執行這支腳本。")
+    restore(panda)
+    sys.exit(2)
+  if not accepted(resp, b"\x50\x02"):
+    if resp is None:
+      print("結果：程式工作階段沒有得到回答。把上面整段輸出貼回來。")
+    elif code is not None:
+      print(f"結果：程式工作階段被拒絕，原因代碼是 0x{code:02x}。把上面整段輸出貼回來。")
     else:
-      print("0x16C still present. Trying radar subnet commands 1 through 14.")
-      stopped = False
-      for subnet in range(1, 15):
-        request(panda, b"\x10\x03", f"extended session before subnet {subnet}")
-        comm = bytes([0x28, 0x03, (subnet << 4) | 0x03])
-        resp = request(panda, comm, f"communication control subnet {subnet}")
-        if resp is not None and len(resp) > 3 and resp[1] == 0x7F:
-          print(f"negative response, NRC 0x{resp[3]:02x}")
-        radar, power = report_counts(f"after subnet {subnet}", panda)
-        if radar == 0 and power == 0:
-          print(f"0x16C stopped after subnet {subnet}.")
-          stopped = True
-          break
-      if not stopped:
-        print("0x16C still present. Do not transmit a second 0x16C.")
-        request(panda, b"\x10\x03", "extended session after subnet commands")
-        request(panda, b"\x28\x03\x03", "communication control after subnet commands")
+      print("結果：程式工作階段回了預期以外的內容。把上面整段輸出貼回來。")
+    restore(panda)
+    sys.exit(1)
 
-  request(panda, b"\x28\x00\x03", "communication control enable rx/tx, normal and network management")
-  request(panda, b"\x28\x00\x01", "communication control enable rx/tx")
-  report_counts("after restore", panda)
-  print("done. power-cycle the car before driving if the radar stayed silent")
+  radar, power = report_counts("程式工作階段之後", panda)
+  if power == 0:
+    print("結果：程式工作階段接受了，0x16C 也停了。先不要開車，把上面整段輸出貼回來。")
+  else:
+    print("結果：程式工作階段接受了，但 0x16C 還在。先不要開車，把上面整段輸出貼回來。")
+
+  restore(panda)
+  print("檢查結束。請把車子完全熄火，等 10 秒，再正常啟動。")
+  print("若儀表一直顯示自動緊急煞車失效，再熄火一次。")
 
 
 if __name__ == "__main__":
