@@ -13,13 +13,16 @@ from openpilot.common.realtime import config_realtime_process, Priority, Ratekee
 from openpilot.common.swaglog import cloudlog, ForwardingHandler
 
 from opendbc.car import DT_CTRL, structs
+from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.can_definitions import CanData, CanRecvCallable, CanSendCallable
 from opendbc.car.carlog import carlog
+from opendbc.car.mg.values import MgFlags
 from opendbc.car.fw_versions import ObdCallback
 from opendbc.car.car_helpers import get_car, interfaces
 from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.cruise import VCruiseHelper
+from openpilot.selfdrive.car.mg_radar_monitor import MgRadarMonitor
 from openpilot.selfdrive.car.fingerprint_retry import get_car_with_retries
 
 REPLAY = "REPLAY" in os.environ
@@ -41,7 +44,8 @@ def obd_callback(params: Params) -> ObdCallback:
   return set_obd_multiplexing
 
 
-def can_comm_callbacks(logcan: messaging.SubSocket, sendcan: messaging.PubSocket) -> tuple[CanRecvCallable, CanSendCallable]:
+def can_comm_callbacks(logcan: messaging.SubSocket, sendcan: messaging.PubSocket,
+                       monitor: MgRadarMonitor | None = None) -> tuple[CanRecvCallable, CanSendCallable]:
   def can_recv(wait_for_one: bool = False) -> list[list[CanData]]:
     """
     wait_for_one: wait the normal logcan socket timeout for a CAN packet, may return empty list if nothing comes
@@ -51,6 +55,8 @@ def can_comm_callbacks(logcan: messaging.SubSocket, sendcan: messaging.PubSocket
     ret = []
     for can in messaging.drain_sock(logcan, wait_for_one=wait_for_one):
       ret.append([CanData(msg.address, msg.dat, msg.src) for msg in can.can])
+      if monitor is not None:
+        monitor.update(can.logMonoTime, ret[-1])
     return ret
 
   def can_send(msgs: list[CanData]) -> None:
@@ -152,6 +158,16 @@ class Car:
     self.params.put("CarParamsCache", cp_bytes)
     self.params.put("CarParamsPersistent", cp_bytes)
 
+    self.mg_monitor = None
+    if self.CP.carFingerprint == "MG_HS" and self.CP.flags & MgFlags.PHEV:
+      # errorLogMessage is retained even in qlogs, where raw CAN is heavily downsampled.
+      # A normal startup summary belongs in the full rlog, not in the error stream.
+      self.mg_monitor = MgRadarMonitor(
+        lambda event: cloudlog.event("mg_ecm_0d", error=True, **event),
+        report_window=None if self.CP.openpilotLongitudinalControl else lambda event: cloudlog.event("mg_stock_radar_window", **event),
+      )
+      self.can_callbacks = can_comm_callbacks(self.can_sock, self.pm.sock['sendcan'], self.mg_monitor)
+
     self.v_cruise_helper = VCruiseHelper(self.CP)
 
     self.is_metric = self.params.get_bool("IsMetric")
@@ -165,6 +181,9 @@ class Car:
 
     can_strs = messaging.drain_sock_raw(self.can_sock, wait_for_one=True)
     can_list = can_capnp_to_list(can_strs)
+    if self.mg_monitor is not None and not self.mg_monitor.done:
+      for nanos, frames in can_list:
+        self.mg_monitor.update(nanos, frames)
 
     # Update carState from CAN
     CS = self.CI.update(can_list)
@@ -191,6 +210,12 @@ class Car:
     # TODO: mirror the carState.cruiseState struct?
     CS.vCruise = float(self.v_cruise_helper.v_cruise_kph)
     CS.vCruiseCluster = float(self.v_cruise_helper.v_cruise_cluster_kph)
+    # MG openpilot longitudinal has no radar set speed. carstate runs before vCruise exists.
+    if self.CP.carFingerprint == "MG_HS" and self.CP.openpilotLongitudinalControl:
+      if self.v_cruise_helper.v_cruise_initialized:
+        CS.cruiseState.speed = CS.vCruise * CV.KPH_TO_MS
+      else:
+        CS.cruiseState.speed = 0.0
 
     return CS, RD
 
